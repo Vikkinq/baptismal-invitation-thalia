@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <rect width="400" height="400" fill="#FBF7F2"/>
+  <circle cx="200" cy="168" r="72" fill="#E8B4BC"/>
+  <path d="M172 178 Q200 155 228 178" stroke="#C97B8A" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <circle cx="175" cy="145" r="6" fill="#3D2F35"/>
+  <circle cx="225" cy="145" r="6" fill="#3D2F35"/>
+  <text x="200" y="310" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" fill="#C97B8A" letter-spacing="0.2em">SAD PHOTO</text>
+</svg>
