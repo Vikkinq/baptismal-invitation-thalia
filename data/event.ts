@@ -1,5 +1,5 @@
 export const event = {
-  childName: "Nathalia Blancaflor",
+  childName: "Nathaniela Blancaflor",
   date: "2026-12-28T10:00:00+08:00",
   rsvpDeadline: "December 23",
   /** Shown on the time-capsule box (Thalia’s 18th birthday — adjust when you know the date). */
