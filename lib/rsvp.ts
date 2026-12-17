@@ -8,6 +8,7 @@ export type RsvpPayload = {
   attending: boolean;
   guestCount: number;
   message: string;
+  futureLetter: string;
 };
 
 export async function saveRsvp(payload: RsvpPayload) {
@@ -16,6 +17,7 @@ export async function saveRsvp(payload: RsvpPayload) {
     attending: payload.attending,
     guest_count: payload.attending ? payload.guestCount : 0,
     message: payload.message.trim() || null,
+    future_letter: payload.futureLetter.trim() || null,
   });
 
   if (error) {

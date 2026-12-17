@@ -33,6 +33,7 @@ const emptyAnswers = (): RsvpAnswers => ({
   attending: null,
   guestCount: 1,
   message: "",
+  futureLetter: "",
 });
 
 export default function InvitationFlow() {
@@ -147,6 +148,7 @@ export default function InvitationFlow() {
         attending: answers.attending,
         guestCount: answers.guestCount,
         message: answers.message,
+        futureLetter: answers.futureLetter,
       });
       setGuestName(answers.name.trim());
       setShowReplyLink(true);

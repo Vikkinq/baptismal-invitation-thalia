@@ -14,9 +14,14 @@ export type RsvpAnswers = {
   attending: boolean | null;
   guestCount: number;
   message: string;
+  futureLetter: string;
 };
 
-type QuestionId = "attending" | "guestCount" | "message";
+type QuestionId =
+  | "attending"
+  | "guestCount"
+  | "messageToday"
+  | "futureLetter";
 
 type Props = {
   answers: RsvpAnswers;
@@ -26,10 +31,14 @@ type Props = {
   saveError: string | null;
 };
 
-const MESSAGE_MAX = 500;
+const MESSAGE_TODAY_MAX = 500;
+const FUTURE_LETTER_MAX = 1000;
 const ATTENDING_HOLD_MS = 1900;
 
 type AttendPreview = "attend" | "happy" | "sad";
+
+const letterPaperClass =
+  "w-full resize-none rounded-sm border border-gold/35 bg-[#fffef8] px-5 py-4 font-serif text-base leading-8 text-foreground shadow-[inset_0_0_0_1px_rgba(201,162,39,0.12)] outline-none transition-colors placeholder:text-foreground/35 focus:border-rose/45 focus:ring-2 focus:ring-blush/35 [background-image:repeating-linear-gradient(transparent,transparent_31px,rgba(201,162,39,0.14)_31px,rgba(201,162,39,0.14)_32px)] [background-position:0_12px]";
 
 export default function RsvpQuestions({
   answers,
@@ -49,6 +58,8 @@ export default function RsvpQuestions({
     [answers.name],
   );
 
+  const futureLetterEmpty = !answers.futureLetter.trim();
+
   useEffect(() => {
     preloadImages(reactionPhotoUrls());
     return () => {
@@ -56,7 +67,7 @@ export default function RsvpQuestions({
     };
   }, []);
 
-  const goToMessage = () => setQuestion("message");
+  const goToMessageToday = () => setQuestion("messageToday");
 
   const scheduleAfterAttending = (attending: boolean) => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
@@ -65,7 +76,7 @@ export default function RsvpQuestions({
       if (attending) {
         setQuestion("guestCount");
       } else {
-        goToMessage();
+        goToMessageToday();
       }
     }, ATTENDING_HOLD_MS);
   };
@@ -82,13 +93,13 @@ export default function RsvpQuestions({
   };
 
   const handleGuestCountContinue = () => {
-    goToMessage();
+    goToMessageToday();
   };
 
-  const handleMessageSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const finishRsvp = () => {
     if (answers.attending === null || saving || capsuleAnimating) return;
-    if (!answers.message.trim()) {
+    const letter = answers.futureLetter.trim();
+    if (!letter) {
       onSubmit();
       return;
     }
@@ -98,6 +109,20 @@ export default function RsvpQuestions({
   const handleCapsuleComplete = () => {
     setCapsuleAnimating(false);
     onSubmit();
+  };
+
+  const handleMessageTodaySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setQuestion("futureLetter");
+  };
+
+  const handleFutureLetterSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    finishRsvp();
+  };
+
+  const handleSkipFutureLetter = () => {
+    finishRsvp();
   };
 
   const attendPhotoSrc =
@@ -204,43 +229,95 @@ export default function RsvpQuestions({
           </StepShell>
         ) : null}
 
-        {question === "message" ? (
-          <StepShell key="message" stepKey="message">
+        {question === "messageToday" ? (
+          <StepShell key="messageToday" stepKey="messageToday">
+            <StepCard>
+              <form onSubmit={handleMessageTodaySubmit} className="space-y-6">
+                <div className="text-center">
+                  <p className="text-xs tracking-[0.3em] text-rose uppercase">
+                    For {firstName}
+                  </p>
+                  <h2 className="mt-3 font-serif text-2xl leading-snug text-foreground">
+                    A message for {event.childName} today
+                  </h2>
+                  <p className="mt-2 text-sm text-foreground/65">
+                    Optional — for her baptism day.
+                  </p>
+                </div>
+
+                <label className="block">
+                  <span className="sr-only">Message for today</span>
+                  <textarea
+                    value={answers.message}
+                    onChange={(e) =>
+                      onChange({
+                        message: e.target.value.slice(0, MESSAGE_TODAY_MAX),
+                      })
+                    }
+                    rows={4}
+                    maxLength={MESSAGE_TODAY_MAX}
+                    placeholder="Your wishes for today…"
+                    className="w-full resize-none rounded-xl border border-gold/30 bg-cream/50 px-4 py-3.5 text-base leading-relaxed text-foreground outline-none transition-colors placeholder:text-foreground/35 focus:border-rose/50 focus:ring-2 focus:ring-blush/40"
+                  />
+                </label>
+                <p className="text-right text-xs text-foreground/45">
+                  {answers.message.length}/{MESSAGE_TODAY_MAX}
+                </p>
+
+                <button
+                  type="submit"
+                  className="w-full rounded-full bg-rose px-6 py-3.5 text-sm font-medium text-paper transition-colors hover:bg-rose/90"
+                >
+                  Continue
+                </button>
+              </form>
+            </StepCard>
+          </StepShell>
+        ) : null}
+
+        {question === "futureLetter" ? (
+          <StepShell key="futureLetter" stepKey="futureLetter">
             <StepCard>
               {capsuleAnimating ? (
                 <TimeCapsuleAnimation onComplete={handleCapsuleComplete} />
               ) : (
-                <form onSubmit={handleMessageSubmit} className="space-y-6">
+                <form onSubmit={handleFutureLetterSubmit} className="space-y-6">
                   <div className="text-center">
                     <p className="text-xs tracking-[0.3em] text-rose uppercase">
-                      Time capsule, {firstName}
+                      Time capsule
                     </p>
                     <h2 className="mt-3 font-serif text-2xl leading-snug text-foreground">
-                      Write a letter {event.childName} will open on her 18th
-                      birthday
+                      A letter for {event.childName}&rsquo;s 18th birthday
                     </h2>
                     <p className="mt-2 text-sm text-foreground/65">
-                      Optional — we&rsquo;ll keep it safe until then.
+                      Optional — sealed until{" "}
+                      <span className="text-foreground/80">
+                        {event.timeCapsuleOpenOn}
+                      </span>
+                      .
                     </p>
                   </div>
 
                   <label className="block">
-                    <span className="sr-only">Letter for Thalia</span>
+                    <span className="sr-only">Future letter</span>
                     <textarea
-                      value={answers.message}
+                      value={answers.futureLetter}
                       onChange={(e) =>
                         onChange({
-                          message: e.target.value.slice(0, MESSAGE_MAX),
+                          futureLetter: e.target.value.slice(
+                            0,
+                            FUTURE_LETTER_MAX,
+                          ),
                         })
                       }
-                      rows={5}
-                      maxLength={MESSAGE_MAX}
+                      rows={7}
+                      maxLength={FUTURE_LETTER_MAX}
                       placeholder="Dear Thalia, on your 18th birthday…"
-                      className="w-full resize-none rounded-xl border border-gold/30 bg-cream/50 px-4 py-3.5 text-base leading-relaxed text-foreground outline-none transition-colors placeholder:text-foreground/35 focus:border-rose/50 focus:ring-2 focus:ring-blush/40"
+                      className={letterPaperClass}
                     />
                   </label>
-                  <p className="text-right text-xs text-foreground/45">
-                    {answers.message.length}/{MESSAGE_MAX}
+                  <p className="text-right font-serif text-xs text-foreground/45">
+                    {answers.futureLetter.length}/{FUTURE_LETTER_MAX}
                   </p>
 
                   {saveError ? (
@@ -249,16 +326,38 @@ export default function RsvpQuestions({
                     </p>
                   ) : null}
 
+                  <div className="flex flex-col gap-3">
+                    {futureLetterEmpty ? (
+                      <button
+                        type="button"
+                        onClick={handleSkipFutureLetter}
+                        disabled={saving || answers.attending === null}
+                        className="w-full rounded-full border border-gold/40 bg-transparent px-6 py-3.5 text-sm font-medium text-foreground/80 transition-colors enabled:hover:bg-blush/20 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        {saving ? "Sending…" : saveError ? "Try again" : "Skip"}
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={saving || answers.attending === null}
+                        className="w-full rounded-full bg-rose px-6 py-3.5 text-sm font-medium text-paper transition-colors enabled:hover:bg-rose/90 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        {saving
+                          ? "Sending…"
+                          : saveError
+                            ? "Try again"
+                            : "Send my reply"}
+                      </button>
+                    )}
+                  </div>
+
                   <button
-                    type="submit"
-                    disabled={saving || answers.attending === null}
-                    className="w-full rounded-full bg-rose px-6 py-3.5 text-sm font-medium text-paper transition-colors enabled:hover:bg-rose/90 disabled:cursor-wait disabled:opacity-60"
+                    type="button"
+                    onClick={() => setQuestion("messageToday")}
+                    disabled={saving || capsuleAnimating}
+                    className="w-full py-1 text-sm text-foreground/55 hover:text-foreground/75 disabled:opacity-40"
                   >
-                    {saving
-                      ? "Sending…"
-                      : saveError
-                        ? "Try again"
-                        : "Send my reply"}
+                    Back
                   </button>
                 </form>
               )}
