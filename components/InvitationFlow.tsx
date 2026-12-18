@@ -8,6 +8,7 @@ import Details from "@/components/Details";
 import Envelope from "@/components/Envelope";
 import InviteCard from "@/components/InviteCard";
 import MusicToggle from "@/components/MusicToggle";
+import OpeningScreen from "@/components/OpeningScreen";
 import NameStep from "@/components/NameStep";
 import RsvpQuestions, { type RsvpAnswers } from "@/components/RsvpQuestions";
 import ThankYou from "@/components/ThankYou";
@@ -28,6 +29,45 @@ type Step =
   | "thanks"
   | "details";
 
+type HistoryStep = Exclude<Step, "thanks">;
+
+const OPENING_MS = 700;
+const SAVE_ERROR_MESSAGE = "Try again. Your answers are still here.";
+
+function guestNameFromTo(to: string | null): string {
+  if (!to) return "";
+  try {
+    return decodeURIComponent(to).trim().slice(0, 80);
+  } catch {
+    return to.trim().slice(0, 80);
+  }
+}
+
+function resolveHistoryStep(
+  raw: string | null,
+  name: string,
+  storedRsvp: boolean,
+): HistoryStep {
+  if (!raw || raw === "envelope") return "envelope";
+  if (raw === "card") return "card";
+  if (raw === "name") return "name";
+  if (raw === "questions") return name.trim() ? "questions" : "name";
+  if (raw === "details") return storedRsvp ? "details" : "card";
+  return "envelope";
+}
+
+function urlForStep(step: HistoryStep) {
+  const params = new URLSearchParams(window.location.search);
+  if (step === "envelope") params.delete("step");
+  else params.set("step", step);
+  const qs = params.toString();
+  return `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+}
+
+function currentUrl() {
+  return `${window.location.pathname}${window.location.search}${window.location.hash}`;
+}
+
 const emptyAnswers = (): RsvpAnswers => ({
   name: "",
   attending: null,
@@ -38,16 +78,121 @@ const emptyAnswers = (): RsvpAnswers => ({
 
 export default function InvitationFlow() {
   const searchParams = useSearchParams();
-  const [step, setStep] = useState<Step>("envelope");
+  const [booting, setBooting] = useState(true);
+  const [step, setStep] = useState<Step>(() =>
+    resolveHistoryStep(
+      searchParams.get("step"),
+      guestNameFromTo(searchParams.get("to")),
+      false,
+    ),
+  );
   const [opening, setOpening] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [answers, setAnswers] = useState<RsvpAnswers>(emptyAnswers);
+  const [answers, setAnswers] = useState<RsvpAnswers>(() => ({
+    ...emptyAnswers(),
+    name: guestNameFromTo(searchParams.get("to")),
+  }));
   const [guestName, setGuestName] = useState("");
   const [showReplyLink, setShowReplyLink] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const prefilled = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const answersRef = useRef(answers);
+  const savingRef = useRef(saving);
+  const stepRef = useRef(step);
+  const skipHistoryPush = useRef(true);
+  const openTimer = useRef<number | null>(null);
+  answersRef.current = answers;
+  savingRef.current = saving;
+  stepRef.current = step;
+
+  useEffect(() => {
+    if (skipHistoryPush.current) {
+      skipHistoryPush.current = false;
+      return;
+    }
+    if (step === "thanks") return;
+    const next = urlForStep(step);
+    if (next === currentUrl()) return;
+    window.history.pushState({ step }, "", next);
+  }, [step]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const name =
+      answersRef.current.name.trim() || guestNameFromTo(params.get("to"));
+    const resolved = resolveHistoryStep(
+      params.get("step"),
+      name,
+      hasStoredRsvp(),
+    );
+    if (resolved === "details") {
+      setGuestName(readStoredGuestName());
+      setShowReplyLink(true);
+    }
+    if (stepRef.current !== resolved) {
+      skipHistoryPush.current = true;
+      setStep(resolved);
+    }
+    const next = urlForStep(resolved);
+    if (next !== currentUrl()) {
+      window.history.replaceState({ step: resolved }, "", next);
+    }
+
+    const remaining = Math.max(0, OPENING_MS - performance.now());
+    const bootTimer = window.setTimeout(() => setBooting(false), remaining);
+    return () => window.clearTimeout(bootTimer);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (openTimer.current) {
+        window.clearTimeout(openTimer.current);
+        openTimer.current = null;
+      }
+      setOpening(false);
+
+      if (savingRef.current) {
+        window.history.pushState(
+          { step: "questions" },
+          "",
+          urlForStep("questions"),
+        );
+        return;
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const name =
+        answersRef.current.name.trim() || guestNameFromTo(params.get("to"));
+      const resolved = resolveHistoryStep(
+        params.get("step"),
+        name,
+        hasStoredRsvp(),
+      );
+      if (resolved === "details") {
+        setGuestName(readStoredGuestName() || answersRef.current.name.trim());
+        setShowReplyLink(true);
+      }
+      const next = urlForStep(resolved);
+      if (next !== currentUrl()) {
+        window.history.replaceState({ step: resolved }, "", next);
+      }
+      if (stepRef.current !== resolved) {
+        skipHistoryPush.current = true;
+        setStep(resolved);
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (openTimer.current) window.clearTimeout(openTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (prefilled.current) return;
@@ -72,6 +217,7 @@ export default function InvitationFlow() {
     if (!audioRef.current) {
       audioRef.current = new Audio(event.music);
       audioRef.current.loop = true;
+      audioRef.current.volume = 0.4;
     }
     const audio = audioRef.current;
     audio.muted = muted;
@@ -84,10 +230,18 @@ export default function InvitationFlow() {
     if (opening) return;
     setOpening(true);
     startMusic();
-    window.setTimeout(() => setStep("card"), 2400);
+    openTimer.current = window.setTimeout(() => {
+      openTimer.current = null;
+      setOpening(false);
+      setStep("card");
+    }, 2400);
   };
 
   const toggleMute = () => {
+    if (!audioRef.current) {
+      startMusic();
+      return;
+    }
     setMuted((prev) => {
       const next = !prev;
       if (audioRef.current) {
@@ -139,29 +293,39 @@ export default function InvitationFlow() {
   };
 
   const handleSaveRsvp = async () => {
-    if (answers.attending === null) return;
+    if (answers.attending === null || saving) return;
+    const payload = {
+      name: answers.name,
+      attending: answers.attending,
+      guestCount: answers.guestCount,
+      message: answers.message,
+      futureLetter: answers.futureLetter,
+    };
     setSaving(true);
     setSaveError(null);
     try {
-      await saveRsvp({
-        name: answers.name,
-        attending: answers.attending,
-        guestCount: answers.guestCount,
-        message: answers.message,
-        futureLetter: answers.futureLetter,
-      });
-      setGuestName(answers.name.trim());
+      try {
+        await saveRsvp(payload);
+      } catch (error) {
+        const code =
+          error && typeof error === "object" && "code" in error
+            ? (error as { code?: string }).code
+            : undefined;
+        if (code) throw error;
+        await saveRsvp(payload);
+      }
+      setGuestName(payload.name.trim());
       setShowReplyLink(true);
       preloadImages(reactionPhotoUrls());
       setStep("thanks");
     } catch {
-      setSaveError("We couldn’t save your reply. Please try again.");
+      setSaveError(SAVE_ERROR_MESSAGE);
     } finally {
       setSaving(false);
     }
   };
 
-  const showMusicToggle = step !== "envelope";
+  const showMusicToggle = !booting && step !== "envelope";
 
   const outerTransition = {
     initial: { opacity: 0, y: 20 },
@@ -179,7 +343,19 @@ export default function InvitationFlow() {
       />
 
       <AnimatePresence mode="wait">
-        {step === "envelope" ? (
+        {booting ? (
+          <motion.div
+            key="opening"
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35, ease: "easeInOut" }}
+          >
+            <OpeningScreen />
+          </motion.div>
+        ) : null}
+
+        {!booting && step === "envelope" ? (
           <motion.div
             key="envelope"
             initial={{ opacity: 0 }}
@@ -195,7 +371,7 @@ export default function InvitationFlow() {
           </motion.div>
         ) : null}
 
-        {step === "card" ? (
+        {!booting && step === "card" ? (
           <motion.div
             key="card"
             initial={{ opacity: 0, y: 40 }}
@@ -207,7 +383,7 @@ export default function InvitationFlow() {
           </motion.div>
         ) : null}
 
-        {step === "name" ? (
+        {!booting && step === "name" ? (
           <motion.div key="name" {...outerTransition}>
             <NameStep
               value={answers.name}
@@ -221,7 +397,7 @@ export default function InvitationFlow() {
           </motion.div>
         ) : null}
 
-        {step === "questions" ? (
+        {!booting && step === "questions" ? (
           <motion.div key="questions" {...outerTransition}>
             <RsvpQuestions
               answers={answers}
@@ -233,17 +409,18 @@ export default function InvitationFlow() {
           </motion.div>
         ) : null}
 
-        {step === "thanks" && answers.attending !== null ? (
+        {!booting && step === "thanks" && answers.attending !== null ? (
           <motion.div key="thanks" {...outerTransition}>
             <ThankYou
               guestName={guestName}
-              attending={answers.attending}
+              attending={answers.attending === true}
+              letterSealed={!!answers.futureLetter.trim()}
               onContinue={() => setStep("details")}
             />
           </motion.div>
         ) : null}
 
-        {step === "details" ? (
+        {!booting && step === "details" ? (
           <motion.div key="details" {...outerTransition}>
             <Details
               guestName={guestName}
